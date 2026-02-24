@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Project Portfolio Map</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+
+  <style>
+    :root{
+      --panel-w: 420px;
+      --drawer-h: 36vh;
+      --ui-scale: 1; /* 0.9 / 1.0 / 1.1 / 1.25 / 1.4 */
+    }
+
+    body{
+      margin:0;
+      font-family: system-ui, Arial, sans-serif;
+      font-size: calc(14px * var(--ui-scale));
+    }
+    .panel, .drawer{
+      font-size: calc(13px * var(--ui-scale));
+    }
+
+    .layout { display:grid; grid-template-columns: var(--panel-w) 1fr; height: 100vh; }
+    .panel { padding: 14px; border-right: 1px solid #ddd; overflow:auto; background:#fff; }
+    #map { height: 100vh; width: 100%; }
+
+    h1 { font-size: calc(18px * var(--ui-scale)); margin: 0 0 10px; }
+    h2 { font-size: calc(14px * var(--ui-scale)); margin: 14px 0 8px; }
+    label { display:block; font-size: calc(12px * var(--ui-scale)); margin: 8px 0 4px; color:#333; }
+
+    input, select, textarea, button {
+      width: 100%; box-sizing: border-box;
+      padding: 8px; border: 1px solid #ccc; border-radius: 8px;
+      font-size: calc(13px * var(--ui-scale));
+    }
+    textarea { min-height: 60px; resize: vertical; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btnrow { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    button { cursor:pointer; border: 1px solid #bbb; background: #f7f7f7; }
+    button.primary { background: #111; color: #fff; border-color: #111; }
+    button.toggle-on { background:#111; color:#fff; border-color:#111; }
+    .small { font-size: calc(12px * var(--ui-scale)); color:#666; margin-top: 8px; line-height: 1.3; }
+    .filters { border: 1px solid #eee; border-radius: 12px; padding: 10px; }
+    .hint { font-size: calc(12px * var(--ui-scale)); color:#666; margin-top: 6px; }
+    .hr { height:1px; background:#eee; margin: 12px 0; }
+
+    /* Leaflet controls always on top */
+    .leaflet-top, .leaflet-bottom { z-index: 9999 !important; }
+    .leaflet-control { z-index: 9999 !important; }
+
+    /* Bottom drawer */
+    .drawer {
+      position: fixed;
+      left: var(--panel-w);
+      right: 0;
+      bottom: 0;
+      height: var(--drawer-h);
+      background: #fff;
+      border-top: 1px solid #ddd;
+      box-shadow: 0 -10px 25px rgba(0,0,0,0.08);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      transform: translateY(calc(var(--drawer-h) - 44px));
+      transition: transform .2s ease;
+      z-index: 5000;
+    }
+    .drawer.open { transform: translateY(0); }
+    .drawer-head {
+      display:flex; align-items:center; justify-content:space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid #eee;
+      gap: 12px;
+    }
+    .drawer-title { font-weight: 700; font-size: calc(13px * var(--ui-scale)); }
+    .drawer-stats { font-size: calc(12px * var(--ui-scale)); color:#444; display:flex; gap: 12px; flex-wrap:wrap; }
+    .drawer-body { overflow: hidden; }
+    .table-wrap {
+      height: 100%;
+      overflow: auto;
+      padding: 10px 12px;
+    }
+
+    /* Table */
+    table { border-collapse: collapse; width: max-content; min-width: 1320px; }
+    th, td { border-bottom: 1px solid #eee; padding: 8px; font-size: calc(12px * var(--ui-scale)); vertical-align: top; white-space: nowrap; }
+    th {
+      position: sticky; top: 0; background: #fff;
+      z-index: 3; cursor:pointer; user-select:none;
+      border-bottom: 1px solid #ddd;
+    }
+    tr:hover td { background:#fafafa; }
+    .mono { font-variant-numeric: tabular-nums; }
+    .t-actions button { width:auto; padding: 6px 8px; border-radius: 8px; }
+    .sort-ind { font-size: calc(10px * var(--ui-scale)); color:#666; margin-left: 4px; }
+
+    /* Scope checkboxes */
+    .scope-box {
+      display:grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      padding: 8px; border: 1px solid #eee; border-radius: 10px;
+    }
+    .scope-item { display:flex; align-items:center; gap:8px; font-size: calc(12px * var(--ui-scale)); }
+    .scope-item input { width:auto; }
+
+    /* Pills & bars */
+    .pill {
+      display:inline-flex; align-items:center; gap:8px;
+      padding: 2px 8px; border-radius: 999px;
+      border: 1px solid #eee;
+      font-size: calc(12px * var(--ui-scale));
+    }
+    .bar {
+      width: 70px; height: 8px; border-radius: 999px;
+      background: #eee;
+      overflow:hidden;
+      border: 1px solid rgba(0,0,0,0.08);
+      margin-top: 4px;
+    }
+    .bar > span { display:block; height:100%; width:0%; background: #000; }
+
+    /* Marker + label */
+    .proj-marker {
+      display:flex; align-items:center; gap:6px;
+      transform: translate(-50%, -50%);
+    }
+    .dot {
+      width: 14px; height: 14px; border-radius: 999px;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+      flex: 0 0 auto;
+    }
+    .label {
+      background: rgba(255,255,255,0.92);
+      border: 1px solid rgba(0,0,0,0.12);
+      border-radius: 10px;
+      padding: 2px 8px;
+      font-size: calc(12px * var(--ui-scale));
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+      max-width: 260px;
+      overflow:hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Cluster icon */
+    .cluster {
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      width: 52px; height: 52px;
+      border-radius: 999px;
+      border: 3px solid #fff;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+      background: #111;
+      color: #fff;
+      font-weight: 800;
+      line-height: 1.05;
+    }
+    .cluster small { font-weight: 600; opacity: 0.9; font-size: calc(10px * var(--ui-scale)); }
+    .cluster.one { width: 48px; height: 48px; }
+    .cluster-status {
+      width: 12px; height: 12px; border-radius: 999px;
+      border: 2px solid #fff;
+      position: absolute;
+      right: -2px; bottom: -2px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+
+    /* Popup buttons */
+    .popbtns { display:flex; gap:8px; margin-top:10px; }
+    .popbtns button { width:auto; padding: 6px 10px; border-radius: 8px; }
+  </style>
+</head>
+
+<body>
+  <div class="layout">
+    <div class="panel">
+      <h1>Project Portfolio Map</h1>
+
+      <div class="filters">
+        <h2>Filters</h2>
+
+        <label for="q">Search (project / client / location / scope)</label>
+        <input id="q" placeholder="e.g. Perdaman, INPEX, Karratha, SPMT" />
+
+        <div class="row">
+          <div>
+            <label for="statusFilter">Status</label>
+            <select id="statusFilter">
+              <option value="">All</option>
+              <option>Tender</option>
+              <option>Active</option>
+              <option>Completed</option>
+              <option>On Hold</option>
+            </select>
+          </div>
+          <div>
+            <label for="minAxles">Min axles</label>
+            <input id="minAxles" type="number" min="0" placeholder="0" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="minCapture">Min capture (%)</label>
+            <input id="minCapture" type="number" min="0" max="100" placeholder="0" />
+          </div>
+          <div>
+            <label for="maxCapture">Max capture (%)</label>
+            <input id="maxCapture" type="number" min="0" max="100" placeholder="100" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label for="baseLayer">Map view</label>
+            <select id="baseLayer">
+              <option value="street">Street</option>
+              <option value="satellite">Satellite</option>
+            </select>
+            <div class="hint">Also available on map (top-right layer control).</div>
+          </div>
+          <div>
+            <label for="uiScale">UI font size</label>
+            <select id="uiScale">
+              <option value="0.9">Small</option>
+              <option value="1" selected>Normal</option>
+              <option value="1.1">Large</option>
+              <option value="1.25">XL</option>
+              <option value="1.4">XXL</option>
+            </select>
+            <div class="hint">Saved in this browser.</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>&nbsp;</label>
+            <button id="fitAll" class="primary">Fit to results</button>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <button id="toggleDrawer">Project list</button>
+          </div>
+        </div>
+
+        <div class="btnrow">
+          <button id="clearFilters">Clear filters</button>
+          <button id="exportJson">Export JSON</button>
+        </div>
+
+        <button id="importJson" style="margin-top:10px;">Import JSON</button>
+        <input type="file" id="fileInput" accept="application/json" style="display:none" />
+      </div>
+
+      <div class="hr"></div>
+
+      <h2>Add / Edit project</h2>
+      <form id="projectForm">
+        <input type="hidden" id="id" />
+
+        <label>Project name</label>
+        <input id="name" required placeholder="e.g. Pluto Train 2 Modules" />
+
+        <label>Client</label>
+        <input id="client" placeholder="e.g. INPEX" />
+
+        <div class="row">
+          <div>
+            <label>Status</label>
+            <select id="status">
+              <option>Tender</option>
+              <option selected>Active</option>
+              <option>Completed</option>
+              <option>On Hold</option>
+            </select>
+          </div>
+          <div>
+            <label>Axles (number)</label>
+            <input id="axles" type="number" min="0" step="1" placeholder="e.g. 204" />
+          </div>
+        </div>
+
+        <label>Scope (multiple choice)</label>
+        <div class="scope-box" id="scopeBox"></div>
+
+        <label>Location (City / Site name)</label>
+        <input id="locationText" placeholder="e.g. Karratha, WA" />
+
+        <div class="row">
+          <div>
+            <label>Latitude</label>
+            <input id="lat" type="number" step="any" required placeholder="-31.95" />
+          </div>
+          <div>
+            <label>Longitude</label>
+            <input id="lng" type="number" step="any" required placeholder="115.86" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div><button type="button" id="pickOnMap">Pick location on map</button></div>
+          <div><button type="button" id="clearPick">Clear pick marker</button></div>
+        </div>
+        <div class="hint">When ON, click the map to drop a draggable marker (fills lat/lng).</div>
+
+        <label>Revenue (AUD)</label>
+        <input id="revenue" type="number" step="any" placeholder="686071.43" />
+
+        <label>Capture rate (%)</label>
+        <div class="row">
+          <input id="captureRate" type="range" min="0" max="100" step="1" />
+          <input id="captureRateNum" type="number" min="0" max="100" step="1" />
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Start date</label>
+            <input id="startDate" type="date" />
+          </div>
+          <div>
+            <label>End date</label>
+            <input id="endDate" type="date" />
+          </div>
+        </div>
+
+        <label>Description / Notes</label>
+        <textarea id="notes" placeholder="Key points, package, constraints, etc."></textarea>
+
+        <label>Link (SharePoint / folder / PDF)</label>
+        <input id="link" placeholder="https://..." />
+
+        <div class="btnrow">
+          <button type="button" id="resetForm">Reset</button>
+          <button type="submit" class="primary">Save project</button>
+        </div>
+
+        <div class="small">
+          Data is stored locally in your browser. Export JSON for backup.
+        </div>
+      </form>
+    </div>
+
+    <div id="map"></div>
+  </div>
+
+  <!-- Bottom drawer -->
+  <div class="drawer" id="drawer">
+    <div class="drawer-head">
+      <div class="drawer-title">Projects table</div>
+      <div class="drawer-stats" id="drawerStats"></div>
+      <div style="display:flex; gap:10px;">
+        <button id="resetSort" style="width:auto;">Reset sort</button>
+        <button id="drawerToggleBtn" class="primary" style="width:auto;">Open</button>
+      </div>
+    </div>
+
+    <div class="drawer-body">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-key="name">Project <span class="sort-ind" id="si-name"></span></th>
+              <th data-key="client">Client <span class="sort-ind" id="si-client"></span></th>
+              <th data-key="status">Status <span class="sort-ind" id="si-status"></span></th>
+              <th data-key="scopesText">Scope <span class="sort-ind" id="si-scopesText"></span></th>
+              <th data-key="locationText">Location <span class="sort-ind" id="si-locationText"></span></th>
+              <th data-key="axles" class="mono">Axles <span class="sort-ind" id="si-axles"></span></th>
+              <th data-key="revenue" class="mono">Revenue <span class="sort-ind" id="si-revenue"></span></th>
+              <th data-key="captureRate" class="mono">Capture <span class="sort-ind" id="si-captureRate"></span></th>
+              <th data-key="startDate" class="mono">Start <span class="sort-ind" id="si-startDate"></span></th>
+              <th data-key="endDate" class="mono">End <span class="sort-ind" id="si-endDate"></span></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="projectTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <script>
+    const STORAGE_KEY = "project_portfolio_map_v5";
+    const UI_SCALE_KEY = "project_map_ui_scale_v1";
+    const SCOPES = ["SPMT", "Cranes", "Road Transport", "Alternative Lifting", "Marine"];
+    const STATUS_COLORS = {
+      "Active": "#2ecc71",
+      "Completed": "#95a5a6",
+      "Tender": "#3498db",
+      "On Hold": "#e67e22"
+    };
+
+    function seedProjects() {
+      const demo = [
+        {
+          id: crypto.randomUUID(),
+          name: "Example: Parker Point Reclaimer",
+          client: "Example Client",
+          status: "Active",
+          scopes: ["Cranes", "Marine"],
+          locationText: "Perth, WA",
+          lat: -31.9523,
+          lng: 115.8613,
+          revenue: 250000,
+          captureRate: 80,
+          axles: 0,
+          startDate: "2026-01-15",
+          endDate: "2026-04-30",
+          notes: "Demo record. Replace with your real projects.",
+          link: ""
+        }
+      ];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(demo, null, 2));
+      return demo;
+    }
+
+    function loadProjects() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return seedProjects();
+      try { return JSON.parse(raw); } catch { return seedProjects(); }
+    }
+
+    function saveProjects(projects) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(projects, null, 2));
+    }
+
+    function clamp(v, a, b) {
+      v = Number(v);
+      if (!Number.isFinite(v)) v = a;
+      return Math.max(a, Math.min(b, v));
+    }
+
+    function money(n) {
+      if (n === null || n === undefined || n === "") return "";
+      const v = Number(n);
+      if (!Number.isFinite(v)) return "";
+      return v.toLocaleString(undefined, { style: "currency", currency: "AUD" });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+      }[s]));
+    }
+
+    function statusColor(status) {
+      return STATUS_COLORS[status] || "#111";
+    }
+
+    function captureColor(rate) {
+      const r = clamp(Number(rate), 0, 100);
+      const hue = (r * 120) / 100; // 0 red -> 120 green
+      return `hsl(${hue} 85% 45%)`;
+    }
+
+    function scopesText(p) {
+      const arr = Array.isArray(p.scopes) ? p.scopes : [];
+      return arr.join(", ");
+    }
+
+    // UI elements
+    const els = {
+      q: document.getElementById("q"),
+      statusFilter: document.getElementById("statusFilter"),
+      minAxles: document.getElementById("minAxles"),
+      minCapture: document.getElementById("minCapture"),
+      maxCapture: document.getElementById("maxCapture"),
+      baseLayer: document.getElementById("baseLayer"),
+      uiScale: document.getElementById("uiScale"),
+      fitAll: document.getElementById("fitAll"),
+      clearFilters: document.getElementById("clearFilters"),
+      toggleDrawer: document.getElementById("toggleDrawer"),
+
+      drawer: document.getElementById("drawer"),
+      drawerStats: document.getElementById("drawerStats"),
+      drawerToggleBtn: document.getElementById("drawerToggleBtn"),
+      resetSort: document.getElementById("resetSort"),
+
+      exportJson: document.getElementById("exportJson"),
+      importJson: document.getElementById("importJson"),
+      fileInput: document.getElementById("fileInput"),
+
+      form: document.getElementById("projectForm"),
+      id: document.getElementById("id"),
+      name: document.getElementById("name"),
+      client: document.getElementById("client"),
+      status: document.getElementById("status"),
+      axles: document.getElementById("axles"),
+      scopeBox: document.getElementById("scopeBox"),
+      locationText: document.getElementById("locationText"),
+      lat: document.getElementById("lat"),
+      lng: document.getElementById("lng"),
+      revenue: document.getElementById("revenue"),
+      captureRate: document.getElementById("captureRate"),
+      captureRateNum: document.getElementById("captureRateNum"),
+      startDate: document.getElementById("startDate"),
+      endDate: document.getElementById("endDate"),
+      notes: document.getElementById("notes"),
+      link: document.getElementById("link"),
+      resetForm: document.getElementById("resetForm"),
+
+      pickOnMap: document.getElementById("pickOnMap"),
+      clearPick: document.getElementById("clearPick"),
+
+      tbody: document.getElementById("projectTbody"),
+    };
+
+    // UI scale
+    function applyUiScale(v){
+      const allowed = ["0.9","1","1.1","1.25","1.4"];
+      if (!allowed.includes(String(v))) v = "1";
+      document.documentElement.style.setProperty("--ui-scale", String(v));
+      localStorage.setItem(UI_SCALE_KEY, String(v));
+    }
+    function initUiScale(){
+      const saved = localStorage.getItem(UI_SCALE_KEY) || "1";
+      els.uiScale.value = saved;
+      applyUiScale(saved);
+      els.uiScale.addEventListener("change", () => applyUiScale(els.uiScale.value));
+    }
+
+    // Build scope checkbox UI
+    function renderScopeBox(selected = []) {
+      els.scopeBox.innerHTML = "";
+      for (const s of SCOPES) {
+        const div = document.createElement("label");
+        div.className = "scope-item";
+        div.innerHTML = `<input type="checkbox" value="${s}"> <span>${s}</span>`;
+        const cb = div.querySelector("input");
+        cb.checked = selected.includes(s);
+        els.scopeBox.appendChild(div);
+      }
+    }
+    function getSelectedScopes() {
+      return Array.from(els.scopeBox.querySelectorAll("input[type=checkbox]"))
+        .filter(x => x.checked)
+        .map(x => x.value);
+    }
+    renderScopeBox([]);
+
+    // Map
+    const map = L.map("map").setView([-25.0, 133.0], 4);
+
+    const street = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+    });
+
+    const satellite = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "Tiles &copy; Esri" }
+    );
+
+    street.addTo(map);
+    L.control.layers({ "Street": street, "Satellite": satellite }, null, { position: "topright" }).addTo(map);
+
+    function applyBaseLayer(val) {
+      if (val === "satellite") {
+        if (map.hasLayer(street)) map.removeLayer(street);
+        if (!map.hasLayer(satellite)) map.addLayer(satellite);
+      } else {
+        if (map.hasLayer(satellite)) map.removeLayer(satellite);
+        if (!map.hasLayer(street)) map.addLayer(street);
+      }
+    }
+    els.baseLayer.addEventListener("change", () => applyBaseLayer(els.baseLayer.value));
+
+    // Marker icon: ALWAYS shows project name + axles
+    function projectIcon(p) {
+      const col = statusColor(p.status);
+      const name = escapeHtml(p.name || "");
+      const ax = Number(p.axles || 0);
+      return L.divIcon({
+        className: "",
+        html: `
+          <div class="proj-marker">
+            <div class="dot" style="background:${col}"></div>
+            <div class="label" title="${name}">
+              ${name} <span style="opacity:.75">| Ax ${ax}</span>
+            </div>
+          </div>
+        `,
+        iconSize: [1, 1],
+        iconAnchor: [0, 0]
+      });
+    }
+
+    // Cluster icon: ALWAYS shows number of projects + total axles
+    function clusterIcon(cluster) {
+      const markers = cluster.getAllChildMarkers();
+      const count = markers.length;
+      let ax = 0;
+      const statusCount = {};
+      for (const m of markers) {
+        const p = m.__project;
+        if (p) {
+          ax += Number(p.axles || 0);
+          statusCount[p.status] = (statusCount[p.status] || 0) + 1;
+        }
+      }
+      // dominant status for small dot
+      let domStatus = "Active";
+      let best = -1;
+      for (const k of Object.keys(statusCount)) {
+        if (statusCount[k] > best) { best = statusCount[k]; domStatus = k; }
+      }
+      const scol = statusColor(domStatus);
+
+      return L.divIcon({
+        className: "",
+        html: `
+          <div style="position:relative">
+            <div class="cluster ${count===1 ? "one":""}">
+              <div>${count}</div>
+              <small>Ax ${ax}</small>
+            </div>
+            <div class="cluster-status" style="background:${scol}"></div>
+          </div>
+        `,
+        iconSize: [1, 1]
+      });
+    }
+
+    // Cluster group:
+    // - singleMarkerMode makes a single project appear as the same "bubble style" (count=1, axles shown)
+    // - so you won't see "pin and number" at the same time when zoomed out.
+    const clusterGroup = L.markerClusterGroup({
+      showCoverageOnHover: false,
+      spiderfyOnMaxZoom: true,
+      singleMarkerMode: true,
+      iconCreateFunction: clusterIcon
+    });
+    map.addLayer(clusterGroup);
+
+    // Drawer toggle
+    function setDrawer(open) {
+      els.drawer.classList.toggle("open", open);
+      els.drawerToggleBtn.textContent = open ? "Close" : "Open";
+    }
+    els.drawerToggleBtn.addEventListener("click", () => setDrawer(!els.drawer.classList.contains("open")));
+    els.toggleDrawer.addEventListener("click", () => setDrawer(!els.drawer.classList.contains("open")));
+    setDrawer(false);
+
+    // Sorting
+    let sortKey = "name";
+    let sortDir = "asc";
+
+    function updateSortIndicators() {
+      const keys = ["name","client","status","scopesText","locationText","axles","revenue","captureRate","startDate","endDate"];
+      for (const k of keys) {
+        const el = document.getElementById("si-" + k);
+        if (el) el.textContent = "";
+      }
+      const target = document.getElementById("si-" + sortKey);
+      if (target) target.textContent = sortDir === "asc" ? "▲" : "▼";
+    }
+
+    function toSortValue(p, key) {
+      if (key === "revenue") return Number(p.revenue || 0);
+      if (key === "captureRate") return Number(p.captureRate ?? 0);
+      if (key === "axles") return Number(p.axles || 0);
+      if (key === "startDate" || key === "endDate") return (p[key] || "");
+      if (key === "scopesText") return (scopesText(p) || "").toLowerCase();
+      return (p[key] || "").toString().toLowerCase();
+    }
+
+    function compare(a, b) {
+      const av = toSortValue(a, sortKey);
+      const bv = toSortValue(b, sortKey);
+      if (av < bv) return sortDir === "asc" ? -1 : 1;
+      if (av > bv) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    }
+
+    // Pick mode
+    let pickMode = false;
+    let pickMarker = null;
+
+    function setPickMarker(lat, lng) {
+      const ll = L.latLng(lat, lng);
+      if (!pickMarker) {
+        pickMarker = L.marker(ll, { draggable: true }).addTo(map);
+        pickMarker.on("dragend", () => {
+          const x = pickMarker.getLatLng();
+          els.lat.value = x.lat.toFixed(6);
+          els.lng.value = x.lng.toFixed(6);
+        });
+      } else {
+        pickMarker.setLatLng(ll);
+      }
+    }
+
+    function setPickMode(on) {
+      pickMode = on;
+      els.pickOnMap.classList.toggle("toggle-on", pickMode);
+      els.pickOnMap.textContent = pickMode ? "Pick location on map (ON)" : "Pick location on map";
+      map.getContainer().style.cursor = pickMode ? "crosshair" : "";
+    }
+
+    els.pickOnMap.addEventListener("click", () => setPickMode(!pickMode));
+    els.clearPick.addEventListener("click", () => {
+      if (pickMarker) { map.removeLayer(pickMarker); pickMarker = null; }
+      setPickMode(false);
+    });
+
+    map.on("click", (e) => {
+      if (!pickMode) return;
+      els.lat.value = e.latlng.lat.toFixed(6);
+      els.lng.value = e.latlng.lng.toFixed(6);
+      setPickMarker(e.latlng.lat, e.latlng.lng);
+    });
+
+    // Capture sync
+    function setCaptureUI(v) {
+      v = clamp(v, 0, 100);
+      els.captureRate.value = v;
+      els.captureRateNum.value = v;
+    }
+    els.captureRate.addEventListener("input", () => els.captureRateNum.value = els.captureRate.value);
+    els.captureRateNum.addEventListener("input", () => setCaptureUI(els.captureRateNum.value));
+
+    // Popup actions
+    let projects = loadProjects();
+    projects = projects.map(p => ({ ...p, scopesText: scopesText(p) }));
+    let markersById = new Map();
+
+    window.editProject = (id) => {
+      const p = projects.find(x => x.id === id);
+      if (!p) return;
+      fillForm(p);
+      setPickMarker(p.lat, p.lng);
+      setDrawer(true);
+      document.querySelector(".panel").scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.zoomProject = (id) => {
+      const p = projects.find(x => x.id === id);
+      if (!p) return;
+      map.setView([p.lat, p.lng], 12);
+      const m = markersById.get(id);
+      if (m) m.openPopup();
+    };
+
+    function popupHtml(p) {
+      const cap = Number(p.captureRate ?? 0);
+      const capCol = captureColor(cap);
+      const link = p.link ? `<div style="margin-top:6px;"><a href="${p.link}" target="_blank" rel="noreferrer">Open link</a></div>` : "";
+      const scopes = escapeHtml(scopesText(p) || "-");
+      return `
+        <div style="min-width:260px">
+          <div style="font-weight:800">${escapeHtml(p.name)}</div>
+          <div style="font-size:12px;color:#444;margin-top:6px;line-height:1.35">
+            <div><b>Client:</b> ${escapeHtml(p.client || "-")}</div>
+            <div><b>Status:</b> ${escapeHtml(p.status || "-")}</div>
+            <div><b>Scope:</b> ${scopes}</div>
+            <div><b>Location:</b> ${escapeHtml(p.locationText || "-")}</div>
+            <div><b>Axles:</b> ${escapeHtml(String(p.axles || 0))}</div>
+            <div><b>Revenue:</b> ${escapeHtml(money(p.revenue) || "-")}</div>
+            <div><b>Capture:</b>
+              <span class="pill">
+                <span style="width:10px;height:10px;border-radius:999px;background:${capCol};display:inline-block"></span>
+                ${escapeHtml(String(cap))}%
+              </span>
+            </div>
+            <div><b>Dates:</b> ${escapeHtml(p.startDate || "-")} → ${escapeHtml(p.endDate || "-")}</div>
+          </div>
+          ${p.notes ? `<div style="margin-top:8px;font-size:12px;color:#333">${escapeHtml(p.notes)}</div>` : ""}
+          ${link}
+          <div class="popbtns">
+            <button onclick="zoomProject('${p.id}')">Zoom</button>
+            <button onclick="editProject('${p.id}')" style="background:#111;color:#fff;border-color:#111;">Edit</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function matchesFilters(p) {
+      const q = els.q.value.trim().toLowerCase();
+      const st = els.statusFilter.value;
+      const minAx = els.minAxles.value === "" ? -Infinity : Number(els.minAxles.value);
+      const minCap = els.minCapture.value === "" ? -Infinity : Number(els.minCapture.value);
+      const maxCap = els.maxCapture.value === "" ? Infinity : Number(els.maxCapture.value);
+
+      const text = `${p.name} ${p.client} ${p.locationText} ${scopesText(p)}`.toLowerCase();
+      if (q && !text.includes(q)) return false;
+      if (st && p.status !== st) return false;
+
+      const ax = Number(p.axles || 0);
+      if (ax < minAx) return false;
+
+      const cap = Number(p.captureRate ?? 0);
+      if (cap < minCap || cap > maxCap) return false;
+
+      return true;
+    }
+
+    function rebuild() {
+      clusterGroup.clearLayers();
+      markersById.clear();
+
+      const filtered = projects.filter(matchesFilters);
+
+      for (const p of filtered) {
+        const m = L.marker([p.lat, p.lng], { icon: projectIcon(p) });
+        m.__project = p;
+        m.bindPopup(popupHtml(p));
+        clusterGroup.addLayer(m);
+        markersById.set(p.id, m);
+      }
+
+      // Drawer stats
+      const totalProjects = filtered.length;
+      const totalAxles = filtered.reduce((s, p) => s + Number(p.axles || 0), 0);
+      const totalRevenue = filtered.reduce((s, p) => s + Number(p.revenue || 0), 0);
+
+      els.drawerStats.innerHTML = `
+        <span><b>${totalProjects}</b> projects</span>
+        <span><b>${totalAxles}</b> axles</span>
+        <span><b>${money(totalRevenue)}</b> revenue</span>
+      `;
+
+      renderTable(filtered);
+      updateSortIndicators();
+    }
+
+    function renderTable(filtered) {
+      const rows = filtered.slice().sort(compare);
+      els.tbody.innerHTML = "";
+
+      for (const p of rows) {
+        const cap = Number(p.captureRate ?? 0);
+        const capCol = captureColor(cap);
+        const w = clamp(cap, 0, 100);
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(p.name)}</td>
+          <td>${escapeHtml(p.client || "")}</td>
+          <td>
+            <span class="pill">
+              <span style="width:10px;height:10px;border-radius:999px;background:${statusColor(p.status)};display:inline-block"></span>
+              ${escapeHtml(p.status || "")}
+            </span>
+          </td>
+          <td>${escapeHtml(scopesText(p) || "")}</td>
+          <td>${escapeHtml(p.locationText || "")}</td>
+          <td class="mono">${escapeHtml(String(p.axles || 0))}</td>
+          <td class="mono">${escapeHtml(money(p.revenue) || "")}</td>
+          <td class="mono">
+            <span class="pill">
+              <span style="width:10px;height:10px;border-radius:999px;background:${capCol};display:inline-block"></span>
+              ${escapeHtml(String(cap))}%
+            </span>
+            <div class="bar" title="${cap}%">
+              <span style="width:${w}%; background:${capCol}"></span>
+            </div>
+          </td>
+          <td class="mono">${escapeHtml(p.startDate || "")}</td>
+          <td class="mono">${escapeHtml(p.endDate || "")}</td>
+          <td class="t-actions">
+            <button data-action="zoom" data-id="${p.id}">Zoom</button>
+            <button data-action="edit" data-id="${p.id}">Edit</button>
+            <button data-action="del" data-id="${p.id}">Del</button>
+          </td>
+        `;
+        els.tbody.appendChild(tr);
+      }
+
+      els.tbody.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-id");
+          const action = btn.getAttribute("data-action");
+          const p = projects.find(x => x.id === id);
+          if (!p) return;
+
+          if (action === "zoom") window.zoomProject(id);
+          if (action === "edit") window.editProject(id);
+          if (action === "del") {
+            if (confirm(`Delete project: "${p.name}"?`)) {
+              projects = projects.filter(x => x.id !== id);
+              saveProjects(projects);
+              rebuild();
+            }
+          }
+        });
+      });
+    }
+
+    // Header click sorting
+    document.querySelectorAll("th[data-key]").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.getAttribute("data-key");
+        if (sortKey === key) sortDir = (sortDir === "asc") ? "desc" : "asc";
+        else { sortKey = key; sortDir = "asc"; }
+        rebuild();
+      });
+    });
+
+    els.resetSort.addEventListener("click", () => {
+      sortKey = "name"; sortDir = "asc";
+      rebuild();
+    });
+
+    // Filters
+    ["input","change"].forEach(evt => {
+      els.q.addEventListener(evt, rebuild);
+      els.statusFilter.addEventListener(evt, rebuild);
+      els.minAxles.addEventListener(evt, rebuild);
+      els.minCapture.addEventListener(evt, rebuild);
+      els.maxCapture.addEventListener(evt, rebuild);
+    });
+
+    els.clearFilters.addEventListener("click", () => {
+      els.q.value = "";
+      els.statusFilter.value = "";
+      els.minAxles.value = "";
+      els.minCapture.value = "";
+      els.maxCapture.value = "";
+      rebuild();
+    });
+
+    els.fitAll.addEventListener("click", () => {
+      const filtered = projects.filter(matchesFilters);
+      if (filtered.length === 0) return;
+      const bounds = L.latLngBounds(filtered.map(p => [p.lat, p.lng]));
+      map.fitBounds(bounds.pad(0.2));
+    });
+
+    // Form fill/reset
+    function fillForm(p) {
+      els.id.value = p.id;
+      els.name.value = p.name || "";
+      els.client.value = p.client || "";
+      els.status.value = p.status || "Active";
+      els.axles.value = p.axles ?? 0;
+      renderScopeBox(Array.isArray(p.scopes) ? p.scopes : []);
+      els.locationText.value = p.locationText || "";
+      els.lat.value = p.lat ?? "";
+      els.lng.value = p.lng ?? "";
+      els.revenue.value = p.revenue ?? "";
+      setCaptureUI(p.captureRate ?? 0);
+      els.startDate.value = p.startDate || "";
+      els.endDate.value = p.endDate || "";
+      els.notes.value = p.notes || "";
+      els.link.value = p.link || "";
+    }
+
+    function resetForm() {
+      els.form.reset();
+      els.id.value = "";
+      els.status.value = "Active";
+      els.axles.value = "";
+      renderScopeBox([]);
+      setCaptureUI(0);
+    }
+    els.resetForm.addEventListener("click", resetForm);
+
+    // Save
+    els.form.addEventListener("submit", (e) => {
+      e.preventDefault();
+
+      const p = {
+        id: els.id.value || crypto.randomUUID(),
+        name: els.name.value.trim(),
+        client: els.client.value.trim(),
+        status: els.status.value,
+        axles: Math.max(0, Math.floor(Number(els.axles.value || 0))),
+        scopes: getSelectedScopes(),
+        locationText: els.locationText.value.trim(),
+        lat: Number(els.lat.value),
+        lng: Number(els.lng.value),
+        revenue: els.revenue.value === "" ? "" : Number(els.revenue.value),
+        captureRate: clamp(Number(els.captureRate.value), 0, 100),
+        startDate: els.startDate.value,
+        endDate: els.endDate.value,
+        notes: els.notes.value.trim(),
+        link: els.link.value.trim()
+      };
+
+      if (!p.name) return alert("Project name is required.");
+      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return alert("Valid lat/lng are required.");
+
+      p.scopesText = scopesText(p);
+
+      const idx = projects.findIndex(x => x.id === p.id);
+      if (idx >= 0) projects[idx] = p;
+      else projects.push(p);
+
+      projects = projects.map(x => ({ ...x, scopesText: scopesText(x) }));
+
+      saveProjects(projects);
+      rebuild();
+      resetForm();
+      setPickMode(false);
+    });
+
+    // Export / Import
+    els.exportJson.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(projects, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "projects.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    els.importJson.addEventListener("click", () => els.fileInput.click());
+
+    els.fileInput.addEventListener("change", async () => {
+      const file = els.fileInput.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data)) throw new Error("JSON must be an array");
+        for (const p of data) {
+          if (!p.id) p.id = crypto.randomUUID();
+          if (!p.name || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng))) {
+            throw new Error("Each project needs at least: name, lat, lng");
+          }
+          p.lat = Number(p.lat);
+          p.lng = Number(p.lng);
+          p.captureRate = clamp(p.captureRate ?? 0, 0, 100);
+          p.axles = Math.max(0, Math.floor(Number(p.axles || 0)));
+          p.scopes = Array.isArray(p.scopes) ? p.scopes : [];
+          p.scopesText = scopesText(p);
+        }
+        projects = data;
+        saveProjects(projects);
+        rebuild();
+        resetForm();
+        alert("Imported successfully.");
+      } catch (err) {
+        alert("Import failed: " + (err?.message || err));
+      } finally {
+        els.fileInput.value = "";
+      }
+    });
+
+    // Init
+    initUiScale();
+    setCaptureUI(0);
+    applyBaseLayer(els.baseLayer.value);
+    rebuild();
+    updateSortIndicators();
+  </script>
+</body>
+</html>
